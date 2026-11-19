@@ -1,0 +1,1039 @@
+zabbix_export:
+  version: '7.4'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: 2a72ec459b444fbe9a5cd929835dfef8
+      template: 'Cisco 2504 WLC by SNMP'
+      name: 'Cisco 2504 WLC by SNMP'
+      description: |
+        Cisco 2500 Series Wireless LAN Controller, model AIR-CT2504-K9 (sysObjectID 1.3.6.1.4.1.9.1.1279). Confirmed on firmware 8.5.140.0.
+        MIBs used: SNMPv2-MIB, IF-MIB, ENTITY-MIB, AIRESPACE-SWITCHING-MIB, AIRESPACE-WIRELESS-MIB, CISCO-LWAPP-SYS-MIB, and CISCO-LWAPP-AP-MIB.
+        Covers reachability, identity, CPU, memory, temperature, AP and wireless client capacity, ethernet interfaces, WLANs, and joined access points.
+        The 2504 chassis uses a single external power adapter with no redundant PSU, fan, or PoE sensors; CISCO-PROCESS-MIB, CISCO-ENVMON-MIB, POWER-ETHERNET-MIB, HOST-RESOURCES-MIB, and EtherLike-MIB are not implemented on this firmware.
+        Do not also link Generic by SNMP. This template already collects ICMP, SNMP availability, system identity, and interfaces.
+      groups:
+        - name: 'Templates/Network devices'
+      macros:
+        - macro: '{$CPU.UTIL.CRIT}'
+          value: '90'
+          description: 'CPU utilization threshold, percent.'
+        - macro: '{$MEMORY.UTIL.MAX}'
+          value: '90'
+          description: 'Memory utilization threshold, percent.'
+        - macro: '{$TEMP.MAX}'
+          value: '65'
+          description: 'Temperature threshold in Celsius. Matches bsnTemperatureAlarmHighLimit (65°C); this chassis idles around 31°C.'
+        - macro: '{$IF.UTIL.MAX}'
+          value: '90'
+          description: 'Interface utilization threshold, percent of ifHighSpeed.'
+        - macro: '{$IF.ERRORS.WARN}'
+          value: '2'
+          description: 'Interface error rate threshold, errors per second, sustained for 5 minutes.'
+        - macro: '{$ICMP.LOSS.WARN}'
+          value: '20'
+          description: 'ICMP loss threshold, percent, sustained for 5 minutes.'
+        - macro: '{$WLC.AP.UTIL.MAX}'
+          value: '90'
+          description: 'Joined access point capacity threshold, percent of maximum supported APs.'
+        - macro: '{$WLC.CLIENTS.UTIL.MAX}'
+          value: '90'
+          description: 'Wireless client capacity threshold, percent of maximum supported clients.'
+      valuemaps:
+        - uuid: b7c3a96f00284addae4ae05a21a8c51c
+          name: 'SNMP agent availability'
+          mappings:
+            - value: '0'
+              newvalue: 'not available'
+            - value: '1'
+              newvalue: available
+            - value: '2'
+              newvalue: unknown
+        - uuid: 4800d4e0a2bb4cb486b21e1a252f5ce8
+          name: 'Interface admin status'
+          mappings:
+            - value: '1'
+              newvalue: up
+            - value: '2'
+              newvalue: down
+            - value: '3'
+              newvalue: testing
+        - uuid: e40597a1040249ba95e6fdeb86338e0f
+          name: 'Interface operational status'
+          mappings:
+            - value: '1'
+              newvalue: up
+            - value: '2'
+              newvalue: down
+            - value: '3'
+              newvalue: testing
+            - value: '4'
+              newvalue: unknown
+            - value: '5'
+              newvalue: dormant
+            - value: '6'
+              newvalue: notPresent
+            - value: '7'
+              newvalue: lowerLayerDown
+        - uuid: 08052bdc173045038c56eb8a9084b90d
+          name: 'WLAN admin status'
+          mappings:
+            - value: '0'
+              newvalue: disabled
+            - value: '1'
+              newvalue: enabled
+        - uuid: 1d124cdcce3b4bebbbf044c95d0d508b
+          name: 'AP admin status'
+          mappings:
+            - value: '1'
+              newvalue: enabled
+            - value: '2'
+              newvalue: disabled
+        - uuid: da26925434954707aa9d571e2c5582ea
+          name: 'AP operational status'
+          mappings:
+            - value: '0'
+              newvalue: disconnected
+            - value: '1'
+              newvalue: associated
+            - value: '2'
+              newvalue: disassociating
+            - value: '3'
+              newvalue: downloading
+      items:
+        - uuid: 00839bac64494b51bf6c10ece43120c8
+          name: 'ICMP ping'
+          type: SIMPLE
+          key: icmpping
+          value_type: UNSIGNED
+          description: '1 when the controller answers ICMP echo, 0 otherwise.'
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 1ce12ec19f5c46c9839eb179fc9f07a5
+              expression: 'max(/Cisco 2504 WLC by SNMP/icmpping,#3)=0'
+              name: 'Unavailable by ICMP ping'
+              priority: HIGH
+              description: 'The controller missed three ICMP echo checks in a row.'
+        - uuid: 8f126cd6ff69479db08a20f141f456d9
+          name: 'ICMP loss'
+          type: SIMPLE
+          key: icmppingloss
+          value_type: FLOAT
+          units: '%'
+          description: 'Percentage of lost ICMP echo replies.'
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 1e2f97ab1c444f9195a2d260f102a048
+              expression: 'min(/Cisco 2504 WLC by SNMP/icmppingloss,5m)>{$ICMP.LOSS.WARN}'
+              name: 'High ICMP ping loss'
+              priority: WARNING
+              description: 'ICMP loss stayed above {$ICMP.LOSS.WARN}% for 5 minutes.'
+              dependencies:
+                - name: 'Unavailable by ICMP ping'
+                  expression: 'max(/Cisco 2504 WLC by SNMP/icmpping,#3)=0'
+        - uuid: fa7aa161f5f34afe9bbe4de3f9a63d49
+          name: 'ICMP response time'
+          type: SIMPLE
+          key: icmppingsec
+          value_type: FLOAT
+          units: s
+          description: 'Round-trip time of an ICMP echo.'
+          tags:
+            - tag: component
+              value: health
+        - uuid: 0ebb2085a96147e1b4495e65ba0448e5
+          name: 'SNMP agent availability'
+          type: INTERNAL
+          key: 'zabbix[host,snmp,available]'
+          value_type: UNSIGNED
+          description: 'Availability of SNMP checks on the host. 0 is not available, 1 is available, 2 is unknown.'
+          valuemap:
+            name: 'SNMP agent availability'
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 4a267b43ed4848a4af4c06f3b76e293d
+              expression: 'last(/Cisco 2504 WLC by SNMP/zabbix[host,snmp,available])=0'
+              name: 'No SNMP data collection'
+              priority: HIGH
+              description: 'SNMP checks on this host are failing.'
+              dependencies:
+                - name: 'Unavailable by ICMP ping'
+                  expression: 'max(/Cisco 2504 WLC by SNMP/icmpping,#3)=0'
+        - uuid: 3baf548563694f8292cbcdfb84d5f5dc
+          name: 'System name'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.5.0
+          key: system.name
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: SNMPv2-MIB::sysName.0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: bbf5c03c0fe74b75bee76998dd47a9a6
+          name: 'System description'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.1.0
+          key: system.descr
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: SNMPv2-MIB::sysDescr.0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: c1148d38798741aeb216931b65358c32
+          name: 'System contact'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.4.0
+          key: system.contact
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: SNMPv2-MIB::sysContact.0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: a3e82687539448068f008d649220b382
+          name: 'System location'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.6.0
+          key: system.location
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: SNMPv2-MIB::sysLocation.0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: 7793fe9ba82245039c88d0cd5bc295cc
+          name: 'Uptime'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.3.0
+          key: system.uptime
+          value_type: UNSIGNED
+          units: uptime
+          description: 'MIB: SNMPv2-MIB::sysUpTime.0. Time since the SNMP agent last reinitialized.'
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: 7d58357885df496b8b57139246ba3977
+              expression: 'last(/Cisco 2504 WLC by SNMP/system.uptime)<600'
+              name: 'Controller has been restarted'
+              priority: INFO
+              description: 'Uptime is under 10 minutes.'
+        - uuid: 2f593c46659a46c4b4d0934dd23ef031
+          name: 'Hardware model'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.47.1.1.1.1.13.1
+          key: system.hw.model
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: ENTITY-MIB::entPhysicalModelName.1, the chassis entry.'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: 6ef4e156e3a8495b9acbc739a01aaaf0
+          name: 'Hardware serial number'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.47.1.1.1.1.11.1
+          key: system.hw.serialnumber
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: ENTITY-MIB::entPhysicalSerialNum.1, the chassis entry.'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: 4566d7706fdb47edb0af951db52427c1
+          name: 'Firmware version'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.47.1.1.1.1.10.1
+          key: system.hw.firmware
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: ENTITY-MIB::entPhysicalSoftwareRev.1, the chassis entry.'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: 0c89d1bf2fff4eeb80ae1f5252bb046b
+          name: 'Hardware version'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.47.1.1.1.1.8.1
+          key: system.hw.version
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: ENTITY-MIB::entPhysicalHardwareRev.1, the chassis entry.'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: 99466b926da64e0ea7270142a4f100b9
+          name: 'CPU model'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.9.9.618.1.8.10.0
+          key: system.hw.cpu.model
+          delay: 1h
+          value_type: CHAR
+          description: 'MIB: CISCO-LWAPP-SYS-MIB::clsSysCpuType.0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+        - uuid: 678c7674f6dc4e2f8f06323ccc19de74
+          name: 'CPU utilization'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.14179.1.1.5.1.0
+          key: system.cpu.util
+          value_type: FLOAT
+          units: '%'
+          description: 'MIB: AIRESPACE-SWITCHING-MIB::agentCurrentCPUUtilization.0.'
+          tags:
+            - tag: component
+              value: cpu
+          triggers:
+            - uuid: f17820b6916d4dc5963e3b168926564a
+              expression: 'min(/Cisco 2504 WLC by SNMP/system.cpu.util,5m)>{$CPU.UTIL.CRIT}'
+              name: 'High CPU utilization'
+              priority: WARNING
+              description: 'CPU utilization stayed above {$CPU.UTIL.CRIT}% for 5 minutes.'
+        - uuid: 3f5eeb843e494bc599c14464a2ceeded
+          name: 'Memory total'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.14179.1.1.5.2.0
+          key: vm.memory.total
+          value_type: UNSIGNED
+          units: B
+          description: 'MIB: AIRESPACE-SWITCHING-MIB::agentTotalMemory.0, reported in KB and converted to bytes.'
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 1a6ebb2975c6415ab99fcd7329044d68
+          name: 'Memory free'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.14179.1.1.5.3.0
+          key: vm.memory.free
+          value_type: UNSIGNED
+          units: B
+          description: 'MIB: AIRESPACE-SWITCHING-MIB::agentFreeMemory.0, reported in KB and converted to bytes.'
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: d0e01bfc061a4644b29bc0072fb29cc0
+          name: 'Memory utilization'
+          type: CALCULATED
+          key: vm.memory.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*(last(//vm.memory.total)-last(//vm.memory.free))/(last(//vm.memory.total)+0.000001)'
+          description: 'Used share of the controller total memory.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var n = parseFloat(value);
+                  if (!isFinite(n) || n < 0) return 0;
+                  if (n > 100) return 100;
+                  return Math.round(n * 10) / 10;
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: e50d3706ba40450099b70fde78810bce
+              expression: 'min(/Cisco 2504 WLC by SNMP/vm.memory.util,5m)>{$MEMORY.UTIL.MAX}'
+              name: 'High memory utilization'
+              priority: WARNING
+              description: 'Memory utilization stayed above {$MEMORY.UTIL.MAX}% for 5 minutes.'
+        - uuid: de1bfee914894ec7a68ad4f84af0b259
+          name: 'Temperature'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.14179.2.3.1.13.0
+          key: sensor.temp.value
+          value_type: FLOAT
+          units: '°C'
+          description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnSensorTemperature.0. Internal chassis temperature in Celsius.'
+          tags:
+            - tag: component
+              value: temperature
+          triggers:
+            - uuid: 4b1758480c514f6883773f58232033f7
+              expression: 'min(/Cisco 2504 WLC by SNMP/sensor.temp.value,5m)>{$TEMP.MAX}'
+              name: 'Temperature is above {$TEMP.MAX}°C'
+              priority: HIGH
+              description: 'The chassis temperature stayed above {$TEMP.MAX}°C for 5 minutes.'
+        - uuid: 1c7d5a502fbf4605803d46863dd8dc88
+          name: 'Connected access points'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.9.9.618.1.8.4.0
+          key: wlc.ap.connected
+          value_type: UNSIGNED
+          description: 'MIB: CISCO-LWAPP-SYS-MIB::clsSysApConnectCount.0. Number of lightweight APs currently joined to the controller.'
+          tags:
+            - tag: component
+              value: wireless
+        - uuid: 8143b15a9bb04d84913f4de57957de52
+          name: 'Maximum supported access points'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.14179.1.1.1.18.0
+          key: wlc.ap.max
+          delay: 1h
+          value_type: UNSIGNED
+          description: 'MIB: AIRESPACE-SWITCHING-MIB::agentInventoryMaxNumberOfAPsSupported.0.'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: wireless
+        - uuid: bca468bd57534b57b72449229957853a
+          name: 'Access point capacity utilization'
+          type: CALCULATED
+          key: wlc.ap.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*last(//wlc.ap.connected)/(last(//wlc.ap.max)+0.000001)'
+          description: 'Joined access points as a percentage of the maximum supported APs.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var n = parseFloat(value);
+                  if (!isFinite(n) || n < 0) return 0;
+                  if (n > 100) return 100;
+                  return Math.round(n * 10) / 10;
+          tags:
+            - tag: component
+              value: wireless
+          triggers:
+            - uuid: 2e779e0412c346d7b95663801b8c46c0
+              expression: 'min(/Cisco 2504 WLC by SNMP/wlc.ap.util,5m)>{$WLC.AP.UTIL.MAX}'
+              name: 'High AP capacity utilization'
+              priority: WARNING
+              description: 'Joined AP capacity stayed above {$WLC.AP.UTIL.MAX}% for 5 minutes.'
+        - uuid: fd41e6eb9dc14d0e85b530382ee084e7
+          name: 'AP association failures'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.9.9.618.1.8.13.0
+          key: wlc.ap.assoc.failed
+          value_type: UNSIGNED
+          description: 'MIB: CISCO-LWAPP-SYS-MIB::clsApAssocFailedCount.0. Cumulative count of AP association failures.'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: component
+              value: wireless
+        - uuid: d7925a0183dc466bb378f8cb4c63c74b
+          name: 'Connected wireless clients'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.9.9.618.1.8.12.0
+          key: wlc.clients.total
+          value_type: UNSIGNED
+          description: 'MIB: CISCO-LWAPP-SYS-MIB::clsMaxClientsCount.0. Total wireless clients currently associated with the controller.'
+          tags:
+            - tag: component
+              value: wireless
+        - uuid: 349f935af41d4edd9f521d555f91920e
+          name: 'Maximum supported wireless clients'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.9.9.618.1.8.3.0
+          key: wlc.clients.max
+          delay: 1h
+          value_type: UNSIGNED
+          description: 'MIB: CISCO-LWAPP-SYS-MIB::clsSysMaxClients.0.'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: wireless
+        - uuid: a8d94f57413c440ea4ecad5e4a3f579a
+          name: 'Wireless client capacity utilization'
+          type: CALCULATED
+          key: wlc.clients.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*last(//wlc.clients.total)/(last(//wlc.clients.max)+0.000001)'
+          description: 'Associated wireless clients as a percentage of the maximum supported clients.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var n = parseFloat(value);
+                  if (!isFinite(n) || n < 0) return 0;
+                  if (n > 100) return 100;
+                  return Math.round(n * 10) / 10;
+          tags:
+            - tag: component
+              value: wireless
+          triggers:
+            - uuid: bbf17f156d7040a7b5e883f48df176b2
+              expression: 'min(/Cisco 2504 WLC by SNMP/wlc.clients.util,5m)>{$WLC.CLIENTS.UTIL.MAX}'
+              name: 'High wireless client capacity utilization'
+              priority: WARNING
+              description: 'Wireless client capacity stayed above {$WLC.CLIENTS.UTIL.MAX}% for 5 minutes.'
+      discovery_rules:
+        - uuid: fdcfcc63ec454879b2e80a4d96962497
+          name: 'Network interface discovery'
+          type: SNMP_AGENT
+          snmp_oid: 'discovery[{#IFNAME},1.3.6.1.2.1.31.1.1.1.1,{#IFDESCR},1.3.6.1.2.1.2.2.1.2,{#IFTYPE},1.3.6.1.2.1.2.2.1.3]'
+          key: net.if.discovery
+          delay: 1h
+          description: 'IF-MIB interfaces of type ethernetCsmacd(6), excluding Virtual Interface. On the Cisco 2504 that is GigabitEthernet0/0/1–GigabitEthernet0/0/4. ifAlias is not implemented on this controller.'
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#IFTYPE}'
+                value: '^6$'
+                operator: MATCHES_REGEX
+              - macro: '{#IFNAME}'
+                value: '^Virtual Interface$'
+                operator: NOT_MATCHES_REGEX
+          item_prototypes:
+            - uuid: ea23c027083a47c0b784f8ddf7a2e3c9
+              name: 'Interface [{#IFNAME}]: Admin status'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.2.2.1.7.{#SNMPINDEX}'
+              key: 'net.if.admin[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              description: 'MIB: IF-MIB::ifAdminStatus. {#IFDESCR}'
+              valuemap:
+                name: 'Interface admin status'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: 2748f2cf95da4e8995857c504ed38b22
+              name: 'Interface [{#IFNAME}]: Operational status'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}'
+              key: 'net.if.status[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              description: 'MIB: IF-MIB::ifOperStatus. {#IFDESCR}'
+              valuemap:
+                name: 'Interface operational status'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+              trigger_prototypes:
+                - uuid: 993e9200a6e34649b37dc75a61898299
+                  expression: 'last(/Cisco 2504 WLC by SNMP/net.if.status[{#SNMPINDEX}])=2 and last(/Cisco 2504 WLC by SNMP/net.if.admin[{#SNMPINDEX}])=1'
+                  name: 'Interface [{#IFNAME}]: Link down'
+                  priority: AVERAGE
+                  status: DISABLED
+                  description: '{#IFDESCR} is administratively up and operationally down. Disabled until link-state problems are wanted; status and traffic are still collected.'
+                  tags:
+                    - tag: component
+                      value: network
+                    - tag: interface
+                      value: '{#IFNAME}'
+            - uuid: 0d391f67ed5e4e8db76134dbf73016fc
+              name: 'Interface [{#IFNAME}]: Bits received'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.31.1.1.1.6.{#SNMPINDEX}'
+              key: 'net.if.in[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: bps
+              description: 'MIB: IF-MIB::ifHCInOctets, converted to bits per second.'
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: 0ab96bdbf1a84b2187ee92d23f3321a3
+              name: 'Interface [{#IFNAME}]: Bits sent'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.31.1.1.1.10.{#SNMPINDEX}'
+              key: 'net.if.out[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: bps
+              description: 'MIB: IF-MIB::ifHCOutOctets, converted to bits per second.'
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: ec5a1c685a5a4b3f919b066f51dbb26b
+              name: 'Interface [{#IFNAME}]: Inbound utilization'
+              type: CALCULATED
+              key: 'net.if.in.util[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: '%'
+              params: '100*last(//net.if.in[{#SNMPINDEX}])/(last(//net.if.speed[{#SNMPINDEX}])*1000000+0.000001)'
+              description: 'Inbound bits per second as a percentage of ifHighSpeed. A down link with speed 0 stores 0.'
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var n = parseFloat(value);
+                      if (!isFinite(n) || n < 0 || n > 1000) return 0;
+                      return Math.round(n * 10) / 10;
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+              trigger_prototypes:
+                - uuid: e08cee8b4afb45aca1a3eab5a50a5eef
+                  expression: 'min(/Cisco 2504 WLC by SNMP/net.if.in.util[{#SNMPINDEX}],5m)>{$IF.UTIL.MAX}'
+                  name: 'Interface [{#IFNAME}]: High inbound utilization'
+                  priority: WARNING
+                  description: 'Inbound utilization stayed above {$IF.UTIL.MAX}% for 5 minutes.'
+            - uuid: f7b8294c433e4a5ba61284dc751ecdd2
+              name: 'Interface [{#IFNAME}]: Outbound utilization'
+              type: CALCULATED
+              key: 'net.if.out.util[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: '%'
+              params: '100*last(//net.if.out[{#SNMPINDEX}])/(last(//net.if.speed[{#SNMPINDEX}])*1000000+0.000001)'
+              description: 'Outbound bits per second as a percentage of ifHighSpeed. A down link with speed 0 stores 0.'
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var n = parseFloat(value);
+                      if (!isFinite(n) || n < 0 || n > 1000) return 0;
+                      return Math.round(n * 10) / 10;
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+              trigger_prototypes:
+                - uuid: 3be4870019dc4e9f8d7d2b14c5418a9f
+                  expression: 'min(/Cisco 2504 WLC by SNMP/net.if.out.util[{#SNMPINDEX}],5m)>{$IF.UTIL.MAX}'
+                  name: 'Interface [{#IFNAME}]: High outbound utilization'
+                  priority: WARNING
+                  description: 'Outbound utilization stayed above {$IF.UTIL.MAX}% for 5 minutes.'
+            - uuid: 0e74219a8bd8419f895e95bdd1684e07
+              name: 'Interface [{#IFNAME}]: Speed'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.31.1.1.1.15.{#SNMPINDEX}'
+              key: 'net.if.speed[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              units: Mbps
+              description: 'MIB: IF-MIB::ifHighSpeed. Current bandwidth in megabits per second.'
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: dde75f702af1448d93920b030fb4ddee
+              name: 'Interface [{#IFNAME}]: Inbound errors'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.2.2.1.14.{#SNMPINDEX}'
+              key: 'net.if.in.errors[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: eps
+              description: 'MIB: IF-MIB::ifInErrors, as errors per second.'
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+              trigger_prototypes:
+                - uuid: 1cd1a6c1e02044f0afd75b5b7b61b232
+                  expression: 'min(/Cisco 2504 WLC by SNMP/net.if.in.errors[{#SNMPINDEX}],5m)>{$IF.ERRORS.WARN}'
+                  name: 'Interface [{#IFNAME}]: High inbound error rate'
+                  priority: WARNING
+                  description: 'Inbound errors stayed above {$IF.ERRORS.WARN} per second for 5 minutes.'
+            - uuid: 45e2b2c02c2b4fed8828abbd49278cb1
+              name: 'Interface [{#IFNAME}]: Outbound errors'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.2.2.1.20.{#SNMPINDEX}'
+              key: 'net.if.out.errors[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: eps
+              description: 'MIB: IF-MIB::ifOutErrors, as errors per second.'
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+              trigger_prototypes:
+                - uuid: 57eddf394aca4626952c20e64987f699
+                  expression: 'min(/Cisco 2504 WLC by SNMP/net.if.out.errors[{#SNMPINDEX}],5m)>{$IF.ERRORS.WARN}'
+                  name: 'Interface [{#IFNAME}]: High outbound error rate'
+                  priority: WARNING
+                  description: 'Outbound errors stayed above {$IF.ERRORS.WARN} per second for 5 minutes.'
+            - uuid: 294d7fcc39c04f84b181c78d0278ee38
+              name: 'Interface [{#IFNAME}]: Inbound discards'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.2.2.1.13.{#SNMPINDEX}'
+              key: 'net.if.in.discards[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: eps
+              description: 'MIB: IF-MIB::ifInDiscards, as discards per second.'
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: f835d03dc7e247f6b3dea98361074582
+              name: 'Interface [{#IFNAME}]: Outbound discards'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.2.1.2.2.1.19.{#SNMPINDEX}'
+              key: 'net.if.out.discards[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: eps
+              description: 'MIB: IF-MIB::ifOutDiscards, as discards per second.'
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+          graph_prototypes:
+            - uuid: d9b9467b69fd4604a3cbe4f2450e65ea
+              name: 'Interface [{#IFNAME}]: Traffic'
+              graph_items:
+                - drawtype: GRADIENT_LINE
+                  color: 1A7C11
+                  item:
+                    host: 'Cisco 2504 WLC by SNMP'
+                    key: 'net.if.in[{#SNMPINDEX}]'
+                - drawtype: BOLD_LINE
+                  color: F63100
+                  item:
+                    host: 'Cisco 2504 WLC by SNMP'
+                    key: 'net.if.out[{#SNMPINDEX}]'
+        - uuid: 62284890a46c4156b37fa93f2975a6b5
+          name: 'WLAN discovery'
+          type: SNMP_AGENT
+          snmp_oid: 'discovery[{#WLANSSID},1.3.6.1.4.1.14179.2.1.1.1.2]'
+          key: wlc.wlan.discovery
+          delay: 1h
+          description: 'AIRESPACE-WIRELESS-MIB::bsnDot11EssTable. Discovers configured WLANs and tracks admin status and connected wireless clients per SSID.'
+          item_prototypes:
+            - uuid: b3b5126f5a8b4f98841174829e28264d
+              name: 'WLAN [{#WLANSSID}]: Admin status'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.14179.2.1.1.1.6.{#SNMPINDEX}'
+              key: 'wlc.wlan.admin[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnDot11EssAdminStatus. 0 is disabled, 1 is enabled.'
+              valuemap:
+                name: 'WLAN admin status'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: wlan
+                  value: '{#WLANSSID}'
+            - uuid: 40c5a4e956ab4a868375b79b5cdf72d0
+              name: 'WLAN [{#WLANSSID}]: Connected clients'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.14179.2.1.1.1.38.{#SNMPINDEX}'
+              key: 'wlc.wlan.clients[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnDot11EssNumberOfMobileStations.'
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: wlan
+                  value: '{#WLANSSID}'
+          graph_prototypes:
+            - uuid: 43b34649a4014af68741fb4222426223
+              name: 'WLAN [{#WLANSSID}]: Connected clients'
+              graph_items:
+                - drawtype: GRADIENT_LINE
+                  color: 1A7C11
+                  item:
+                    host: 'Cisco 2504 WLC by SNMP'
+                    key: 'wlc.wlan.clients[{#SNMPINDEX}]'
+        - uuid: 4c371eb021f54410a309760b9a2b17a9
+          name: 'Access point discovery'
+          type: SNMP_AGENT
+          snmp_oid: 'discovery[{#APNAME},1.3.6.1.4.1.14179.2.2.1.1.3,{#APMODEL},1.3.6.1.4.1.14179.2.2.1.1.16]'
+          key: wlc.ap.discovery
+          delay: 1h
+          description: 'AIRESPACE-WIRELESS-MIB::bsnAPTable and CISCO-LWAPP-AP-MIB::cLApTable. Discovers joined lightweight APs and tracks association status, metadata, and uptime.'
+          item_prototypes:
+            - uuid: aec69758154c4b21bf92f99b49bb7d33
+              name: 'AP [{#APNAME}]: Operational status'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.14179.2.2.1.1.6.{#SNMPINDEX}'
+              key: 'wlc.ap.status[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnAPOperationStatus ({#APMODEL}). 0 disconnected (missing from table), 1 associated, 2 disassociating, 3 downloading.'
+              valuemap:
+                name: 'AP operational status'
+              preprocessing:
+                - type: CHECK_NOT_SUPPORTED
+                  parameters:
+                    - '-1'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ap
+                  value: '{#APNAME}'
+              trigger_prototypes:
+                - uuid: 2918b0a45bec4134aa2ab5187d69c0df
+                  expression: 'last(/Cisco 2504 WLC by SNMP/wlc.ap.status[{#SNMPINDEX}])=0'
+                  name: 'AP [{#APNAME}] is disconnected'
+                  priority: HIGH
+                  description: 'The access point ({#APMODEL}) is no longer reported by the controller.'
+                - uuid: 5b09f5a095714d4f88514d59a7cb1385
+                  expression: 'last(/Cisco 2504 WLC by SNMP/wlc.ap.status[{#SNMPINDEX}])>1'
+                  name: 'AP [{#APNAME}] is not associated'
+                  priority: WARNING
+                  description: 'The access point ({#APMODEL}) is disassociating or downloading firmware.'
+            - uuid: 7a7ee08e9a0f4ea3986f2d9fe191bd0e
+              name: 'AP [{#APNAME}]: Admin status'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.14179.2.2.1.1.37.{#SNMPINDEX}'
+              key: 'wlc.ap.admin[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnAPAdminStatus. 1 is enabled, 2 is disabled.'
+              valuemap:
+                name: 'AP admin status'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ap
+                  value: '{#APNAME}'
+            - uuid: 04257b0663334701bb793983e7b84c2f
+              name: 'AP [{#APNAME}]: IP address'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.14179.2.2.1.1.19.{#SNMPINDEX}'
+              key: 'wlc.ap.ip[{#SNMPINDEX}]'
+              delay: 15m
+              value_type: CHAR
+              description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnApIpAddress.'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ap
+                  value: '{#APNAME}'
+            - uuid: 138f5f9624b14edbb81b56b7c40539f3
+              name: 'AP [{#APNAME}]: Serial number'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.14179.2.2.1.1.17.{#SNMPINDEX}'
+              key: 'wlc.ap.serial[{#SNMPINDEX}]'
+              delay: 1h
+              value_type: CHAR
+              description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnAPSerialNumber.'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ap
+                  value: '{#APNAME}'
+            - uuid: 703065ba5f77408798c8d65eb7633460
+              name: 'AP [{#APNAME}]: Firmware version'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.14179.2.2.1.1.8.{#SNMPINDEX}'
+              key: 'wlc.ap.firmware[{#SNMPINDEX}]'
+              delay: 1h
+              value_type: CHAR
+              description: 'MIB: AIRESPACE-WIRELESS-MIB::bsnAPSoftwareVersion.'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ap
+                  value: '{#APNAME}'
+            - uuid: 96a205946a1d4d029ccc957fc1aa2628
+              name: 'AP [{#APNAME}]: Uptime'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.9.9.513.1.1.1.1.6.{#SNMPINDEX}'
+              key: 'wlc.ap.uptime[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              units: uptime
+              description: 'MIB: CISCO-LWAPP-AP-MIB::cLApUpTime. Time since the AP last rebooted.'
+              preprocessing:
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.01'
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ap
+                  value: '{#APNAME}'
+            - uuid: 155c8dc2677840608cefaa7d32ae17ee
+              name: 'AP [{#APNAME}]: Controller association uptime'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.9.9.513.1.1.1.1.7.{#SNMPINDEX}'
+              key: 'wlc.ap.lwapp.uptime[{#SNMPINDEX}]'
+              value_type: UNSIGNED
+              units: uptime
+              description: 'MIB: CISCO-LWAPP-AP-MIB::cLLwappUpTime. Time since the AP joined the controller.'
+              preprocessing:
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.01'
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ap
+                  value: '{#APNAME}'
+  graphs:
+    - uuid: 58ce9568a9734858a1094b8471390dbf
+      name: 'CPU utilization'
+      ymin_type_1: FIXED
+      ymax_type_1: FIXED
+      yaxismin: '0'
+      yaxismax: '100'
+      graph_items:
+        - sortorder: '0'
+          drawtype: GRADIENT_LINE
+          color: 1A7C11
+          item:
+            host: 'Cisco 2504 WLC by SNMP'
+            key: system.cpu.util
+    - uuid: eff4eaf781634a278deb2565af435df3
+      name: 'Memory utilization'
+      ymin_type_1: FIXED
+      ymax_type_1: FIXED
+      yaxismin: '0'
+      yaxismax: '100'
+      graph_items:
+        - sortorder: '0'
+          drawtype: GRADIENT_LINE
+          color: 2774A4
+          item:
+            host: 'Cisco 2504 WLC by SNMP'
+            key: vm.memory.util
+    - uuid: 19d9e2b3073843e7965e0872ee7da07d
+      name: 'Temperature'
+      ymin_type_1: FIXED
+      ymax_type_1: FIXED
+      yaxismin: '0'
+      yaxismax: '100'
+      graph_items:
+        - sortorder: '0'
+          drawtype: GRADIENT_LINE
+          color: F63100
+          item:
+            host: 'Cisco 2504 WLC by SNMP'
+            key: sensor.temp.value
+    - uuid: dee5175ec6f042cabf942ca04f8ab37d
+      name: 'Connected access points'
+      graph_items:
+        - sortorder: '0'
+          drawtype: GRADIENT_LINE
+          color: 1A7C11
+          item:
+            host: 'Cisco 2504 WLC by SNMP'
+            key: wlc.ap.connected
+        - sortorder: '1'
+          drawtype: BOLD_LINE
+          color: 2774A4
+          item:
+            host: 'Cisco 2504 WLC by SNMP'
+            key: wlc.ap.max
+    - uuid: 304eb545555445fe8e601bcc6bbf92ba
+      name: 'Connected wireless clients'
+      graph_items:
+        - sortorder: '0'
+          drawtype: GRADIENT_LINE
+          color: 2774A4
+          item:
+            host: 'Cisco 2504 WLC by SNMP'
+            key: wlc.clients.total

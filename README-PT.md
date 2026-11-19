@@ -1,6 +1,6 @@
 # zbx-tpl
 
-Templates Zabbix que monitoram toner e suprimentos nas impressoras HP LaserJet M402n, Lexmark MX421ade e Brother MFC-L9570CDW, e os switches Datacom DM1200E 24GP+4GX e DM3324F2, via SNMP.
+Templates Zabbix que monitoram toner e suprimentos nas impressoras HP LaserJet M402n, Lexmark MX421ade e Brother MFC-L9570CDW, os switches Datacom DM1200E 24GP+4GX e DM3324F2, e a controladora Cisco 2500 Series Wireless LAN Controller (2504), via SNMP.
 
 ## Destaques
 
@@ -11,7 +11,8 @@ Templates Zabbix que monitoram toner e suprimentos nas impressoras HP LaserJet M
 - Descobrir portas ethernet, portas PoE, sensores de temperatura, ventiladores e fontes a partir das tabelas que este firmware realmente devolve
 - Abrir problemas para CPU alta, memória alta, temperatura alta, ventilador ou fonte com falha e falha de PoE. O trigger de link down fica no template e sai desativado
 - Gerar gráficos de tráfego de interface, CPU, memória, temperatura e consumo de PoE
-- Vincular os templates de impressora ao Generic by SNMP; manter cada template de switch sozinho para essas checagens não serem coletadas duas vezes
+- Monitorar a Cisco 2500 Series Wireless LAN Controller (2504) para alcance, CPU, memória, temperatura, capacidade de APs e clientes, interfaces ethernet, WLANs e access points associados
+- Vincular os templates de impressora ao Generic by SNMP; manter cada template de switch e de controladora wireless sozinho para essas checagens não serem coletadas duas vezes
 - Entregar exports YAML do Zabbix 7.4 prontos para importação
 
 ## Visão Geral
@@ -28,10 +29,12 @@ Datacom Device by SNMP é o companheiro genérico, no formato do template Networ
 
 O template do DM3324F2 usa a DMswitch-MIB (`1.3.6.1.4.1.3709`), não a FASTPATH. A CPU vem em centésimos de porcentagem, a memória já é porcentagem e a temperatura é um único sensor do chassi. Ventiladores e fontes alarmam só quando o estado é vermelho. Uma entrada de alarme ativada abre um aviso. Os contadores de interface são de 64 bits para `eth-1/1`–`eth-1/28`. Este modelo não tem PoE.
 
+O template da Cisco 2504 WLC (`AIR-CT2504-K9`, `sysObjectID` `1.3.6.1.4.1.9.1.1279`) também fica sozinho e foi confirmado no firmware `8.5.140.0`. Ele usa `SNMPv2-MIB`, `IF-MIB`, `ENTITY-MIB`, `AIRESPACE-SWITCHING-MIB`, `AIRESPACE-WIRELESS-MIB`, `CISCO-LWAPP-SYS-MIB` e `CISCO-LWAPP-AP-MIB` para coletar alcance, CPU, memória, temperatura interna, capacidade de APs e clientes wireless, contadores ethernet de 64 bits (excluindo `Virtual Interface`), WLANs e APs lightweight associados. Como a 2504 usa uma única fonte externa, ela não expõe sensores de PSU redundante, ventiladores ou PoE. `CISCO-PROCESS-MIB`, `CISCO-ENVMON-MIB`, `POWER-ETHERNET-MIB`, `HOST-RESOURCES-MIB`, `EtherLike-MIB` e `ifAlias` não são implementadas nesse firmware.
+
 ## Pré-requisitos
 
 - **Zabbix 7.4+** — destino da importação; os arquivos usam a versão de export `7.4`
-- **Generic by SNMP** — template padrão que os exports de impressora vinculam; acompanha o Zabbix. Os templates de switch não o vinculam
+- **Generic by SNMP** — template padrão que os exports de impressora vinculam; acompanha o Zabbix. Os templates de switch e de controladora wireless não o vinculam
 - **Acesso SNMP ao equipamento** — UDP/161 com community string ou credenciais SNMPv3
 
 ## Instalação
@@ -51,6 +54,7 @@ No frontend do Zabbix, abra **Data collection → Templates → Import**, escolh
 - `switchs/datacom-device.yaml` para um dispositivo Datacom genérico
 - `switchs/datacom-dm1200e.yaml` para o Datacom DM1200E 24GP+4GX
 - `switchs/datacom-dm3324f2.yaml` para o Datacom DM3324F2
+- `wireless/cisco-2504.yaml` para a Cisco 2500 Series Wireless LAN Controller (2504)
 
 Importe um arquivo por vez. O Zabbix cria o template em **Templates/Network devices**.
 
@@ -126,6 +130,26 @@ Os limiares são macros do template (`{$CPU.UTIL.CRIT}`, `{$MEMORY.UTIL.MAX}`, `
 
 No DM3324F2, execute **Network interface discovery**, **Fan discovery**, **Power supply discovery** e **Alarm discovery**. A temperatura é um item fixo. Ventilador ou fonte em vermelho tem severidade alta, e uma entrada de alarme ativada é um aviso. Não há descoberta de PoE nesse modelo.
 
+### Conferir a controladora wireless
+
+Confirme que a Cisco 2504 responde ao SNMP antes de vincular o template. O `sysObjectID` é `1.3.6.1.4.1.9.1.1279` (`AIR-CT2504-K9`):
+
+```bash
+snmpget -v2c -c public 192.0.2.10 1.3.6.1.2.1.1.2.0
+snmpget -v2c -c public 192.0.2.10 1.3.6.1.4.1.9.9.618.1.8.4.0 1.3.6.1.4.1.9.9.618.1.8.12.0
+```
+
+O segundo comando retorna a quantidade de access points associados e de clientes wireless conectados.
+
+### Vincular a controladora wireless
+
+1. Crie um host com uma interface SNMP apontando para a controladora
+2. Defina a versão SNMP e a community (ou as credenciais SNMPv3) nessa interface
+3. Vincule **Cisco 2504 WLC by SNMP** e deixe **Generic by SNMP** sem vínculo
+4. Aguarde as regras de descoberta horárias, ou execute uma vez no host **Network interface discovery**, **WLAN discovery** e **Access point discovery**
+
+Os limiares são macros do template (`{$CPU.UTIL.CRIT}`, `{$MEMORY.UTIL.MAX}`, `{$TEMP.MAX}`, `{$IF.UTIL.MAX}`, `{$IF.ERRORS.WARN}`, `{$ICMP.LOSS.WARN}`, `{$WLC.AP.UTIL.MAX}`, `{$WLC.CLIENTS.UTIL.MAX}`). O padrão de `{$TEMP.MAX}` é `65`°C para coincidir com `bsnTemperatureAlarmHighLimit`. A descoberta de interfaces mantém portas `ethernetCsmacd` (`GigabitEthernet0/0/1`–`GigabitEthernet0/0/4`) e exclui `Virtual Interface`. **Interface [{#IFNAME}]: Link down** sai desativado. Um AP ausente da `bsnAPTable` é gravado como desconectado (`0`) e abre um problema de alta severidade; um AP em desassociação ou baixando firmware abre um aviso.
+
 ## Estrutura do Projeto
 
 ```
@@ -137,23 +161,25 @@ switchs/                            # Exports YAML do Zabbix 7.4 para switches
 ├── datacom-device.yaml             # Monitoramento genérico de ICMP, SNMP e IF-MIB de um dispositivo Datacom
 ├── datacom-dm1200e.yaml            # Monitoramento de interface, CPU, memória, ambiente e PoE do Datacom DM1200E
 └── datacom-dm3324f2.yaml     # Monitoramento de interface, CPU, memória, temperatura, ventiladores, energia e alarmes do DM3324F2
+wireless/                           # Exports YAML do Zabbix 7.4 para controladoras wireless
+└── cisco-2504.yaml                 # Monitoramento de interface, CPU, memória, temperatura, WLAN, AP e clientes da Cisco 2504 WLC
 ```
 
 ## Desenvolvimento
 
-Copie um export existente para `printers/` ao adicionar uma impressora, ou para `switchs/` ao adicionar um switch. Nomeie o arquivo como `<vendor>-<model>.yaml`. Depois da cópia:
+Copie um export existente para `printers/` ao adicionar uma impressora, para `switchs/` ao adicionar um switch, ou para `wireless/` ao adicionar uma controladora wireless. Nomeie o arquivo como `<vendor>-<model>.yaml`. Depois da cópia:
 
 1. Defina um novo nome de template e nome visível
 2. Gere um UUID novo para cada objeto do arquivo
 3. Substitua o nome do template nas expressões de trigger e nos hosts dos itens de gráfico
 4. Ajuste o filtro de descoberta para as descrições de suprimento daquele modelo
-5. Mantenha `zabbix_export.version` em `7.4`. Os templates de impressora mantêm o vínculo com `Generic by SNMP`. Cada template Datacom fica sozinho porque já coleta disponibilidade e interfaces
+5. Mantenha `zabbix_export.version` em `7.4`. Os templates de impressora mantêm o vínculo com `Generic by SNMP`. Cada template Datacom e de controladora wireless fica sozinho porque já coleta disponibilidade e interfaces
 6. Importe o arquivo em um servidor Zabbix de teste e confira itens, triggers e o gráfico
 
 Liste os templates do repositório:
 
 ```bash
-ls -1 printers/*.yaml switchs/*.yaml
+ls -1 printers/*.yaml switchs/*.yaml wireless/*.yaml
 ```
 
 ## Contribuição
